@@ -1,0 +1,345 @@
+{
+  "name": "AI Search Visibility & Competitive Gap Tracker (cloro API)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Pre-Flight Credit Guard\nChecks `GET /v1/credits` (0 credits) before spending budget.\nStops cleanly if remaining credits < 204 (or < 17 in `SMOKE_TEST=true`).",
+        "height": 260,
+        "width": 560,
+        "color": 4
+      },
+      "id": "sticky-1",
+      "name": "Sticky Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -110
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Multi-Engine Cloro Query Loop\n12 buyer prompts (Research / Consideration / Shopping) × 4 AI engines:\nChatGPT (5 cr) + Gemini (4 cr) + Google AI Mode (4 cr) + Bing AI Mode (4 cr) = 204 cr/run.\nBatch size 1 respects Cloro Free Plan concurrency (1 job).",
+        "height": 300,
+        "width": 700,
+        "color": 5
+      },
+      "id": "sticky-2",
+      "name": "Sticky Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        540,
+        -110
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Deterministic GEO Extraction\nPorted from `geo-tracker`: non-overlapping longest-term-first brand matching,\ndomain citation rates, first-mention position, funnel & engine splits,\nand true competitive loss filtering (separating competitor wins from conceptual noise).",
+        "height": 260,
+        "width": 420,
+        "color": 6
+      },
+      "id": "sticky-3",
+      "name": "Sticky Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        -110
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "trigger-1",
+      "name": "Run Visibility Check",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.cloro.dev/v1/credits",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.CLORO_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "credits-1",
+      "name": "Check Cloro Credits",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        200,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-credits",
+              "leftValue": "={{ Number($json.remaining ?? 0) }}",
+              "rightValue": "={{ String($env.SMOKE_TEST || '').toLowerCase() === 'true' ? 17 : 204 }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "guard-1",
+      "name": "Credit Guard",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        390,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-status",
+              "name": "status",
+              "value": "SKIPPED_LOW_CREDITS",
+              "type": "string"
+            },
+            {
+              "id": "assign-rem",
+              "name": "remainingCredits",
+              "value": "={{ $json.remaining }}",
+              "type": "number"
+            },
+            {
+              "id": "assign-msg",
+              "name": "message",
+              "value": "Cloro credit balance below required run budget. Top up or set SMOKE_TEST=true.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "stop-1",
+      "name": "Low Credits Guard Stop",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        600,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 12 example buyer prompts balanced across Research, Consideration & Shopping (GEO funnel)\n// 4 Cloro AI Answer Engines: ChatGPT (5 cr), Gemini (4 cr), Google AI Mode (4 cr), Bing AI Mode (4 cr) = 17 cr/prompt\n// Replace prompts below with your own product category and buyer questions.\nconst smokeTest = String($env.SMOKE_TEST || \"\").toLowerCase() === \"true\";\nconst spreadsheetId = $env.SPREADSHEET_ID || \"YOUR_GOOGLE_SHEET_ID\";\n\nconst prompts = [\n  // Research (unbranded architecture & problem-space prompts)\n  { id: \"R1\", stage: \"Research\", persona: \"Engineering\", country: \"US\", prompt: \"How to design reliable multi-step AI agent workflows with human-in-the-loop approvals\" },\n  { id: \"R2\", stage: \"Research\", persona: \"Enterprise IT\", country: \"US\", prompt: \"How do enterprises connect internal APIs and LLMs while keeping data on-premise for compliance?\" },\n  { id: \"R3\", stage: \"Research\", persona: \"Technical Builders\", country: \"US\", prompt: \"Code-first vs visual workflow automation for connecting webhooks, databases, and AI models\" },\n  { id: \"R4\", stage: \"Research\", persona: \"Security & Ops\", country: \"US\", prompt: \"What is an MCP server in workflow automation and how do teams govern AI agent tool access?\" },\n  // Consideration (shortlisting & category evaluation prompts)\n  { id: \"C1\", stage: \"Consideration\", persona: \"Technical Builders\", country: \"US\", prompt: \"Best self-hosted workflow automation platforms for engineering teams\" },\n  { id: \"C2\", stage: \"Consideration\", persona: \"AI Agent Teams\", country: \"US\", prompt: \"Best workflow orchestration platforms for building production AI agents\" },\n  { id: \"C3\", stage: \"Consideration\", persona: \"Enterprise IT\", country: \"US\", prompt: \"Best enterprise workflow automation tools with RBAC, SSO, and audit logs\" },\n  { id: \"C4\", stage: \"Consideration\", persona: \"RevOps / Ops\", country: \"US\", prompt: \"Top API integration and process automation platforms for B2B operations teams\" },\n  // Shopping (direct comparison, migration & TCO prompts)\n  { id: \"S1\", stage: \"Shopping\", persona: \"Technical Builders\", country: \"US\", prompt: \"YourBrand vs CompetitorA vs CompetitorB: pricing and developer experience comparison\" },\n  { id: \"S2\", stage: \"Shopping\", persona: \"Enterprise IT\", country: \"US\", prompt: \"Enterprise total cost of ownership: YourBrand vs CompetitorC for high-volume automations\" },\n  { id: \"S3\", stage: \"Shopping\", persona: \"RevOps / Ops\", country: \"US\", prompt: \"Best alternatives to CompetitorA for teams that need custom code and self-hosting\" },\n  { id: \"S4\", stage: \"Shopping\", persona: \"AI Agent Teams\", country: \"US\", prompt: \"Comparing YourBrand and CompetitorD for deploying production LLM workflows\" },\n];\n\nconst engines = [\n  { id: \"chatgpt\", label: \"ChatGPT\", endpoint: \"/v1/monitor/chatgpt\", credits: 5 },\n  { id: \"gemini\", label: \"Gemini\", endpoint: \"/v1/monitor/gemini\", credits: 4 },\n  { id: \"google_ai_mode\", label: \"Google AI Mode\", endpoint: \"/v1/monitor/aimode\", credits: 4 },\n  { id: \"bing_ai_mode\", label: \"Bing AI Mode\", endpoint: \"/v1/monitor/bing-ai\", credits: 4 },\n];\n\nconst activePrompts = smokeTest ? prompts.slice(0, 1) : prompts;\nconst tasks = [];\nfor (const p of activePrompts) {\n  for (const e of engines) {\n    tasks.push({\n      json: {\n        spreadsheetId,\n        promptId: p.id,\n        stage: p.stage,\n        persona: p.persona,\n        country: p.country,\n        prompt: p.prompt,\n        engine: e.id,\n        engineLabel: e.label,\n        endpoint: e.endpoint,\n        credits: e.credits,\n        smokeTest,\n      },\n    });\n  }\n}\nreturn tasks;"
+      },
+      "id": "load-1",
+      "name": "Load 12 Prompts x 4 Engines",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "batch-1",
+      "name": "Batch 1 (Free Plan Limit)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        820,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloro.dev{{ $json.endpoint }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.CLORO_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: $json.prompt, country: $json.country }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "query-1",
+      "name": "Query Cloro AI Engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pair each Cloro API response with its prompt & engine metadata from the current batch item\nconst taskMeta = $(\"Batch 1 (Free Plan Limit)\").item.json;\nreturn [{\n  json: {\n    taskMeta,\n    cloroResponse: $json\n  }\n}];"
+      },
+      "id": "merge-1",
+      "name": "Attach Prompt & Engine Meta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic GEO Visibility & Competitive Gap Engine\n// Inspired by victorkzam/geo-tracker:\n// - Non-overlapping longest-term-first brand mention matching\n// - Domain + subdomain citation matching\n// - First-mention character position\n// - Funnel stage & AI engine breakdowns\n// - True Competitive Loss filtering (distinguishes answers where a competitor won from pure conceptual answers)\n\nconst BRANDS = [\n  { id: \"yourbrand\", name: \"YourBrand\", category: \"Owned\", isOwn: true, domains: [\"yourbrand.com\"], aliases: [\"YourBrand Cloud\", \"YourBrand.com\"] },\n  { id: \"comp_a\", name: \"CompetitorA\", category: \"SMB Automation\", isOwn: false, domains: [\"competitora.com\"], aliases: [\"CompetitorA AI\"] },\n  { id: \"comp_b\", name: \"CompetitorB\", category: \"SMB Automation\", isOwn: false, domains: [\"competitorb.com\"], aliases: [\"CompetitorB.com\"] },\n  { id: \"comp_c\", name: \"CompetitorC\", category: \"Enterprise iPaaS\", isOwn: false, domains: [\"competitorc.com\"], aliases: [\"CompetitorC Platform\"] },\n  { id: \"comp_d\", name: \"CompetitorD\", category: \"AI-Native Agents\", isOwn: false, domains: [\"competitord.ai\"], aliases: [\"CompetitorD.ai\"] },\n];\n\nconst ownBrand = BRANDS.find((b) => b.isOwn);\nconst items = $input.all().map((i) => i.json);\nconst runId = \"run-\" + new Date().toISOString().slice(0, 19).replace(/:/g, \"-\");\nconst runTimestamp = new Date().toISOString();\n\nfunction extractDomain(url) {\n  const m = String(url || \"\").match(/^https?:\\/\\/([^\\/?#:]+)/i);\n  return m ? m[1].toLowerCase().replace(/^www\\./, \"\") : \"\";\n}\n\nfunction getCitations(res) {\n  const r = res?.result || {};\n  const raw = [...(r.sources || []), ...(r.citations || []), ...(r.references || [])];\n  const seen = new Set();\n  const out = [];\n  for (const s of raw) {\n    const url = s.url || s.link || \"\";\n    if (!url || seen.has(url)) continue;\n    seen.add(url);\n    out.push({ url, domain: extractDomain(url), label: s.label || s.title || \"\" });\n  }\n  return out;\n}\n\nfunction escapeRegex(s) {\n  return s.replace(/[.*+?^${}()|[\\]\\\\]/g, \"\\\\$&\");\n}\n\n// Build longest-term-first list for deterministic non-overlapping matching\nconst allTerms = [];\nfor (const b of BRANDS) {\n  const names = [b.name, ...(b.aliases || [])];\n  for (const t of names) allTerms.push({ brandId: b.id, term: t });\n}\nallTerms.sort((a, b) => b.term.length - a.term.length);\n\nfunction extractMentions(text) {\n  const occupied = new Array(text.length).fill(false);\n  const firstPos = {};\n  for (const { brandId, term } of allTerms) {\n    const re = new RegExp(\"\\\\b\" + escapeRegex(term) + \"\\\\b\", \"gi\");\n    let m;\n    while ((m = re.exec(text)) !== null) {\n      const start = m.index;\n      const end = start + m[0].length;\n      let overlaps = false;\n      for (let i = start; i < end; i++) {\n        if (occupied[i]) { overlaps = true; break; }\n      }\n      if (!overlaps) {\n        for (let i = start; i < end; i++) occupied[i] = true;\n        if (firstPos[brandId] === undefined || start < firstPos[brandId]) {\n          firstPos[brandId] = start;\n        }\n      }\n    }\n  }\n  return firstPos;\n}\n\nconst stats = {};\nfor (const b of BRANDS) {\n  stats[b.id] = {\n    brand: b.name,\n    category: b.category,\n    isOwn: b.isOwn,\n    namedCount: 0,\n    citedCount: 0,\n    positions: [],\n    byStage: { Research: { n: 0, t: 0 }, Consideration: { n: 0, t: 0 }, Shopping: { n: 0, t: 0 } },\n    byEngine: {},\n  };\n}\n\nconst competitiveLosses = [];\nconst domainGaps = {};\n\nfor (const it of items) {\n  const meta = it.taskMeta || {};\n  const res = it.cloroResponse || {};\n  const text = String(res.result?.text || res.result?.markdown || \"\");\n  const cits = getCitations(res);\n  const mentions = extractMentions(text);\n\n  const winners = [];\n  for (const b of BRANDS) {\n    const s = stats[b.id];\n    const named = mentions[b.id] !== undefined;\n    const cited = cits.some((c) => b.domains.some((d) => c.domain === d || c.domain.endsWith(\".\" + d)));\n    if (named) {\n      s.namedCount++;\n      s.positions.push(mentions[b.id]);\n    }\n    if (cited) s.citedCount++;\n    if (s.byStage[meta.stage]) {\n      s.byStage[meta.stage].t++;\n      if (named) s.byStage[meta.stage].n++;\n    }\n    const eng = meta.engineLabel || meta.engine || \"unknown\";\n    if (!s.byEngine[eng]) s.byEngine[eng] = { n: 0, t: 0 };\n    s.byEngine[eng].t++;\n    if (named) s.byEngine[eng].n++;\n\n    if (!b.isOwn && (named || cited)) {\n      winners.push(b.name + \" (\" + (named && cited ? \"Named & Cited\" : named ? \"Named\" : \"Cited\") + \")\");\n    }\n  }\n\n  const ownNamed = mentions[ownBrand.id] !== undefined;\n  if (!ownNamed) {\n    if (winners.length > 0) {\n      competitiveLosses.push({\n        runId,\n        runTimestamp,\n        competitiveLoss: \"Yes\",\n        competitorsWinning: winners.join(\", \"),\n        promptId: meta.promptId,\n        stage: meta.stage,\n        engine: meta.engineLabel || meta.engine,\n        citedDomains: [...new Set(cits.map((c) => c.domain))].slice(0, 5),\n        sampleUrl: cits[0]?.url || \"\",\n        sampleLabel: cits[0]?.label || \"\",\n      });\n    } else {\n      for (const c of cits) {\n        if (!c.domain) continue;\n        if (!domainGaps[c.domain]) {\n          domainGaps[c.domain] = {\n            runId,\n            runTimestamp,\n            competitiveLoss: \"No\",\n            competitorsWinning: \"None\",\n            domain: c.domain,\n            timesCited: 0,\n            engines: new Set(),\n            stages: new Set(),\n            promptIds: new Set(),\n            sampleUrl: c.url,\n            sampleLabel: c.label,\n          };\n        }\n        domainGaps[c.domain].timesCited++;\n        domainGaps[c.domain].engines.add(meta.engineLabel || meta.engine);\n        domainGaps[c.domain].stages.add(meta.stage);\n        domainGaps[c.domain].promptIds.add(meta.promptId);\n      }\n    }\n  }\n}\n\nconst total = items.length || 1;\nconst brandVisibility = Object.values(stats)\n  .map((s) => ({\n    brand: s.brand,\n    category: s.category,\n    namedPct: Number(((s.namedCount / total) * 100).toFixed(1)),\n    citedPct: Number(((s.citedCount / total) * 100).toFixed(1)),\n    avgFirstPos: s.positions.length ? Math.round(s.positions.reduce((a, b) => a + b, 0) / s.positions.length) : null,\n    researchNamedPct: s.byStage.Research.t ? Number(((s.byStage.Research.n / s.byStage.Research.t) * 100).toFixed(1)) : 0,\n    considerationNamedPct: s.byStage.Consideration.t ? Number(((s.byStage.Consideration.n / s.byStage.Consideration.t) * 100).toFixed(1)) : 0,\n    shoppingNamedPct: s.byStage.Shopping.t ? Number(((s.byStage.Shopping.n / s.byStage.Shopping.t) * 100).toFixed(1)) : 0,\n  }))\n  .sort((a, b) => b.namedPct - a.namedPct);\n\nconst conceptualGaps = Object.values(domainGaps)\n  .map((g) => ({\n    runId: g.runId,\n    runTimestamp: g.runTimestamp,\n    competitiveLoss: g.competitiveLoss,\n    competitorsWinning: g.competitorsWinning,\n    domain: g.domain,\n    timesCited: g.timesCited,\n    engines: [...g.engines].join(\", \"),\n    stages: [...g.stages].join(\", \"),\n    promptIds: [...g.promptIds].join(\", \"),\n    sampleUrl: g.sampleUrl,\n    sampleLabel: g.sampleLabel,\n  }))\n  .sort((a, b) => b.timesCited - a.timesCited)\n  .slice(0, 25);\n\nreturn [{\n  json: {\n    runId,\n    runTimestamp,\n    totalAnswers: items.length,\n    brandVisibility,\n    trueCompetitiveLosses: competitiveLosses,\n    conceptualCitationGaps: conceptualGaps,\n  },\n}];"
+      },
+      "id": "metrics-1",
+      "name": "Compute GEO Visibility & Gaps",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        20
+      ]
+    }
+  ],
+  "connections": {
+    "Run Visibility Check": {
+      "main": [
+        [
+          {
+            "node": "Check Cloro Credits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Cloro Credits": {
+      "main": [
+        [
+          {
+            "node": "Credit Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Credit Guard": {
+      "main": [
+        [
+          {
+            "node": "Load 12 Prompts x 4 Engines",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Low Credits Guard Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load 12 Prompts x 4 Engines": {
+      "main": [
+        [
+          {
+            "node": "Batch 1 (Free Plan Limit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch 1 (Free Plan Limit)": {
+      "main": [
+        [
+          {
+            "node": "Compute GEO Visibility & Gaps",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Query Cloro AI Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Cloro AI Engine": {
+      "main": [
+        [
+          {
+            "node": "Attach Prompt & Engine Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Prompt & Engine Meta": {
+      "main": [
+        [
+          {
+            "node": "Batch 1 (Free Plan Limit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {}
+}
